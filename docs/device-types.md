@@ -617,6 +617,8 @@ Air purifiers with fan speed control. Supports manufacturers like Breville, Pros
 
 Dehumidifiers with target humidity control, fan speed adjustment, and optional child lock.
 
+With `manufacturer: 'Meaco'` and `model: 'DD8L Pro'`, the temperature sensor, child lock and water-level reading are hidden by default.
+
 ```json5
 {
   name: 'My Dehumidifier',
@@ -639,6 +641,10 @@ Dehumidifiers with target humidity control, fan speed adjustment, and optional c
 
   /* Disable child lock service */
   noChildLock: true,
+
+  /* Hide readings the device doesn't provide */
+  noTemperature: true,
+  noWaterLevel: true,
 
   /* Disable fan speed control service */
   noSpeed: true,

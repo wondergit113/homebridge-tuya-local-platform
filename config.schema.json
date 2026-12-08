@@ -445,8 +445,23 @@
             },
             "noChildLock": {
               "type": "boolean",
+              "title": "Hide Child Lock",
               "condition": {
-                "functionBody": "return model.devices && model.devices[arrayIndices] && ['Convector'].includes(model.devices[arrayIndices].type);"
+                "functionBody": "return model.devices && model.devices[arrayIndices] && ['Convector','Dehumidifier'].includes(model.devices[arrayIndices].type);"
+              }
+            },
+            "noTemperature": {
+              "type": "boolean",
+              "title": "Hide Temperature Sensor",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && ['Dehumidifier'].includes(model.devices[arrayIndices].type);"
+              }
+            },
+            "noWaterLevel": {
+              "type": "boolean",
+              "title": "Hide Water Level",
+              "condition": {
+                "functionBody": "return model.devices && model.devices[arrayIndices] && ['Dehumidifier'].includes(model.devices[arrayIndices].type);"
               }
             },
             "noTemperatureUnit": {

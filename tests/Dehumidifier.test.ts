@@ -48,6 +48,37 @@ describe('DehumidifierAccessory', () => {
     })
   })
 
+  it('removes unsupported readings and controls from a cached Meaco accessory', () => {
+    const { device, accessory, Characteristic, Service } = createDehumidifier({
+      manufacturer: 'Meaco',
+      model: 'DD8L Pro',
+      noSpeed: true,
+      dpCurrentHumidity: '6',
+      dpTargetHumidity: '2',
+    })
+    const dehumidifier = accessory.addService(Service.HumidifierDehumidifier, 'Dehumidifier')
+    const humiditySensor = accessory.addService(Service.HumiditySensor, 'Dehumidifier')
+    accessory.addService(Service.TemperatureSensor, 'Dehumidifier')
+    accessory.addService(Service.LockMechanism, 'Dehumidifier - Child Lock')
+    const waterLevel = { UUID: Characteristic.WaterLevel }
+    Object.assign(Characteristic, { WaterLevel: waterLevel })
+    const cachedWaterLevel = dehumidifier.getCharacteristic(waterLevel)
+
+    device.state = { '1': true, '2': 45, '6': 50, '19': 8, '103': 'drying' }
+    device.emit('change', device.state, device.state)
+
+    expect(accessory.getService(Service.TemperatureSensor)).toBeUndefined()
+    expect(accessory.getService(Service.LockMechanism)).toBeUndefined()
+    expect(dehumidifier.removeCharacteristic).toHaveBeenCalledWith(cachedWaterLevel)
+    expect(humiditySensor.getCharacteristic(Characteristic.CurrentRelativeHumidity).value).toBe(50)
+    expect(dehumidifier.getCharacteristic(Characteristic.RelativeHumidityDehumidifierThreshold).value).toBe(45)
+
+    device.state = { ...device.state, '1': false, '6': 51 }
+    device.emit('change', { '1': false }, device.state)
+    device.emit('change', { '6': 51 }, device.state)
+    expect(dehumidifier.getCharacteristic(Characteristic.Active).value).toBe(Characteristic.Active.INACTIVE)
+  })
+
   describe('getDp', () => {
     it('should use default DP mappings', () => {
       const { acc } = createDehumidifier()

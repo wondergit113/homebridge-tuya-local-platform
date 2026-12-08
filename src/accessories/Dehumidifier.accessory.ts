@@ -20,6 +20,11 @@ class DehumidifierAccessory extends BaseAccessory {
   defaultDps!: DefaultDpsMap
   characteristicHumidity: any
 
+  private get isMeacoDD8LPro(): boolean {
+    const { manufacturer, model } = this.device.context
+    return manufacturer?.trim().toLowerCase() === 'meaco' && model?.trim().toLowerCase() === 'dd8l pro'
+  }
+
   constructor(...props: any[]) {
     super(...props)
 
@@ -45,16 +50,18 @@ class DehumidifierAccessory extends BaseAccessory {
   _registerPlatformAccessory(): void {
     const { Service, Characteristic } = this.hap
 
-    this.accessory
-      .addService(Service.TemperatureSensor, this.device.context.name)
-      .setCharacteristic(Characteristic.CurrentTemperature, 0)
+    if (!(this.device.context.noTemperature ?? this.isMeacoDD8LPro)) {
+      this.accessory
+        .addService(Service.TemperatureSensor, this.device.context.name)
+        .setCharacteristic(Characteristic.CurrentTemperature, 0)
+    }
     this.accessory
       .addService(Service.HumiditySensor, this.device.context.name)
       .setCharacteristic(Characteristic.CurrentRelativeHumidity, 0)
     const dehumidifierService = this.accessory.addService(Service.HumidifierDehumidifier, this.device.context.name)
     dehumidifierService.setCharacteristic(Characteristic.CurrentRelativeHumidity, 0)
 
-    if (!this.device.context.noChildLock) {
+    if (!(this.device.context.noChildLock ?? this.isMeacoDD8LPro)) {
       this.accessory.addService(Service.LockMechanism, this.device.context.name + ' - Child Lock')
     }
 
@@ -72,11 +79,17 @@ class DehumidifierAccessory extends BaseAccessory {
     infoService.getCharacteristic(Characteristic.Manufacturer).updateValue(this.device.context.manufacturer)
     infoService.getCharacteristic(Characteristic.Model).updateValue(this.device.context.model)
 
-    this.accessory
-      .getService(Service.TemperatureSensor)
-      .getCharacteristic(Characteristic.CurrentTemperature)
-      .updateValue(this._getCurrentTemperature(dps[this.getDp('CurrentTemperature')]))
-      .on('get', this.getCurrentTemperature.bind(this))
+    const temperatureService = this.accessory.getService(Service.TemperatureSensor)
+    if (this.device.context.noTemperature ?? this.isMeacoDD8LPro) {
+      if (temperatureService) this.accessory.removeService(temperatureService)
+    } else {
+      const sensor =
+        temperatureService ?? this.accessory.addService(Service.TemperatureSensor, this.device.context.name)
+      sensor
+        .getCharacteristic(Characteristic.CurrentTemperature)
+        .updateValue(this._getCurrentTemperature(dps[this.getDp('CurrentTemperature')]))
+        .on('get', this.getCurrentTemperature.bind(this))
+    }
 
     this.accessory
       .getService(Service.HumiditySensor)
@@ -121,16 +134,26 @@ class DehumidifierAccessory extends BaseAccessory {
       .on('get', this.getActive.bind(this))
       .on('set', this.setActive.bind(this))
 
-    service
-      .getCharacteristic(Characteristic.WaterLevel)
-      .updateValue(dps[this.getDp('TankState')])
-      .on('get', this.getTankState.bind(this))
+    if (this.device.context.noWaterLevel ?? this.isMeacoDD8LPro) {
+      this._removeCharacteristic(service, Characteristic.WaterLevel)
+    } else {
+      service
+        .getCharacteristic(Characteristic.WaterLevel)
+        .updateValue(dps[this.getDp('TankState')])
+        .on('get', this.getTankState.bind(this))
+    }
 
     let characteristicChildLock: any
 
-    if (!this.device.context.noChildLock) {
-      const lockService = this.accessory.getService(Service.LockMechanism)
-      characteristicChildLock = lockService
+    const cachedLockService = this.accessory.getService(Service.LockMechanism)
+    if (this.device.context.noChildLock ?? this.isMeacoDD8LPro) {
+      if (cachedLockService) this.accessory.removeService(cachedLockService)
+      this._removeCharacteristic(service, Characteristic.LockTargetState)
+    } else {
+      const lockService =
+        cachedLockService ??
+        this.accessory.addService(Service.LockMechanism, this.device.context.name + ' - Child Lock')
+      lockService
         .getCharacteristic(Characteristic.LockCurrentState)
         .updateValue(this._getLockTargetState(dps[this.getDp('ChildLock')]))
         .on('get', this.getLockTargetState.bind(this))
@@ -139,7 +162,7 @@ class DehumidifierAccessory extends BaseAccessory {
         .updateValue(this._getLockTargetState(dps[this.getDp('ChildLock')]))
         .on('get', this.getLockTargetState.bind(this))
         .on('set', this.setLockTargetState.bind(this))
-    } else this._removeCharacteristic(service, Characteristic.LockTargetState)
+    }
 
     this.characteristicHumidity = service.getCharacteristic(Characteristic.RelativeHumidityDehumidifierThreshold)
     this.characteristicHumidity
@@ -156,7 +179,7 @@ class DehumidifierAccessory extends BaseAccessory {
         if (characteristicActive.value !== newActive) {
           characteristicActive.updateValue(newActive)
 
-          if (!changes.hasOwnProperty(this.getDp('FanSpeed'))) {
+          if (characteristicSpeed && !changes.hasOwnProperty(this.getDp('FanSpeed'))) {
             characteristicSpeed.updateValue(this._getRotationSpeed(state))
           }
         }
@@ -173,7 +196,7 @@ class DehumidifierAccessory extends BaseAccessory {
         if (characteristicChildLock.value !== newChildLock) characteristicChildLock.updateValue(newChildLock)
       }
 
-      if (changes.hasOwnProperty(this.getDp('FanSpeed'))) {
+      if (characteristicSpeed && changes.hasOwnProperty(this.getDp('FanSpeed'))) {
         const newSpeed = this._getRotationSpeed(state)
         if (characteristicSpeed.value !== newSpeed) characteristicSpeed.updateValue(newSpeed)
       }
